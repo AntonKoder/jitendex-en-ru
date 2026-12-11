@@ -1,7 +1,9 @@
 name: Release dictionary
 
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
@@ -29,12 +31,13 @@ jobs:
         run: |
           python build.py cache dist/jitendex-en-ru.zip --release-base "$RELEASE_BASE"
           python verify.py cache dist/jitendex-en-ru.zip
-          python -c 'import json, os; assert "v" + json.load(open("dist/yomitan.json"))["revision"] == os.environ["GITHUB_REF_NAME"]'
           (cd dist && sha256sum jitendex-en-ru.zip > SHA256SUMS)
       - name: Publish verified dictionary and reading sample
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python -c 'import json, os; assert "v" + json.load(open("dist/yomitan.json"))["revision"] == os.environ["GITHUB_REF_NAME"]'
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Jitendex EN + RU ${GITHUB_REF_NAME#v}" \
             --notes "Словарь японского языка с английскими и русскими значениями. Импортируйте jitendex-en-ru.zip в Yomitan. В комплекте есть японский рассказ для проверки." \
             dist/jitendex-en-ru.zip dist/yomitan.json dist/SHA256SUMS reading.html
