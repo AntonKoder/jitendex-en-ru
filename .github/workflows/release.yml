@@ -1,0 +1,40 @@
+name: Release dictionary
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download pinned dictionaries
+        run: python fetch.py cache
+      - name: Match Japanese entries and senses
+        run: python prepare.py cache
+      - name: Build and verify the installable archive
+        env:
+          RELEASE_BASE: https://github.com/${{ github.repository }}/releases/latest/download
+        run: |
+          python build.py cache dist/jitendex-en-ru.zip --release-base "$RELEASE_BASE"
+          python verify.py cache dist/jitendex-en-ru.zip
+          python -c 'import json, os; assert "v" + json.load(open("dist/yomitan.json"))["revision"] == os.environ["GITHUB_REF_NAME"]'
+          (cd dist && sha256sum jitendex-en-ru.zip > SHA256SUMS)
+      - name: Publish verified dictionary and reading sample
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Jitendex EN + RU ${GITHUB_REF_NAME#v}" \
+            --notes "Словарь японского языка с английскими и русскими значениями. Импортируйте jitendex-en-ru.zip в Yomitan. В комплекте есть японский рассказ для проверки." \
+            dist/jitendex-en-ru.zip dist/yomitan.json dist/SHA256SUMS reading.html
